@@ -17,9 +17,14 @@ logger = logging.getLogger("api.prompts")
 VERSIONS_TABLE = "prompt_versions"
 PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 
+# The beta reads its engine prompt under its own name, so versions saved for
+# it (v10 on) never reach the older preview links, which still read "engine"
+# (v8) - each simulation runs on exactly the prompt it names.
+ENGINE_PROMPT = "engine_beta"
+
 # name -> (file fallback, label shown in /admin)
 PROMPTS = {
-    "engine": ("engine.md", "פרומפט המנוע"),
+    ENGINE_PROMPT: ("engine.md", "פרומפט המנוע (בטא)"),
     "module_success": ("module_success.md", "מודול ניתוח הצלחה"),
     "module_states": ("module_states.md", "מודול מצבי שיחה ולוג תור"),
     "observer": ("observer.md", "פרומפט הצופה המחקרי"),

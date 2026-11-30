@@ -7,7 +7,7 @@ from functools import lru_cache
 import anthropic
 
 from .knowledge import TOOLS_BY_MODE, run_tool
-from .prompts import get_prompt, get_prompt_record
+from .prompts import ENGINE_PROMPT, get_prompt, get_prompt_record
 from .turn_log import check_reply, extract_log
 
 logger = logging.getLogger("api.engine")
@@ -67,7 +67,7 @@ def get_runtime() -> dict:
 def get_engine_prompt() -> str:
     # The newest version saved from /admin, else prompts/engine.md. Read on
     # every request, so an edit applies to the very next message.
-    return get_prompt("engine")
+    return get_prompt(ENGINE_PROMPT)
 
 
 def _estimate_cost(model: str, usage: dict) -> float | None:
@@ -108,7 +108,7 @@ def generate_reply(
     reply and returned in the trace, with simple checks on the reply."""
     started = time.monotonic()
     tools = TOOLS_BY_MODE[knowledge_mode]
-    prompt_record = get_prompt_record("engine")
+    prompt_record = get_prompt_record(ENGINE_PROMPT)
     system = "\n\n".join(
         part
         for part in (

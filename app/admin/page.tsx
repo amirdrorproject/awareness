@@ -42,7 +42,7 @@ export default function AdminPromptsPage() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
   const [prompts, setPrompts] = useState<PromptRecord[]>([]);
-  const [active, setActive] = useState("engine");
+  const [active, setActive] = useState("");
   const [draft, setDraft] = useState("");
   const [note, setNote] = useState("");
   const [versions, setVersions] = useState<PromptVersion[] | null>(null);
@@ -65,7 +65,9 @@ export default function AdminPromptsPage() {
       try {
         const loaded = await loadPrompts(pw);
         setAuthed(true);
-        setDraft(loaded.find((p) => p.name === "engine")?.content ?? "");
+        // The engine prompt is listed first.
+        setActive(loaded[0]?.name ?? "");
+        setDraft(loaded[0]?.content ?? "");
         try {
           sessionStorage.setItem(PASSWORD_KEY, pw);
         } catch {
