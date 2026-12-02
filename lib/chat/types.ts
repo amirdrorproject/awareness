@@ -166,3 +166,26 @@ export interface Message {
   // the observer's results stay hidden.
   humanNote?: { text: string | null };
 }
+
+// A research note: something Amir noticed during a simulation. Saved apart
+// from the conversation (supabase/research_notes.sql), never sent to the agent.
+export interface ResearchNote {
+  id: string;
+  text: string;
+  tag: string | null;
+  // The sentence marked in the dialogue, if any.
+  quote: string | null;
+  // The message the note is on; null for a note on the whole conversation.
+  messageId: string | null;
+  // Where a conversation note is shown: after the message that was last when
+  // it was written (null: before the first message).
+  afterMessageId: string | null;
+  dbId?: string;
+  state: "saving" | "saved" | "error";
+}
+
+// What a new note is attached to, chosen before it is written.
+export interface NoteTarget {
+  messageId: string;
+  quote: string | null;
+}

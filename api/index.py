@@ -15,6 +15,7 @@ from .conversation_store import save_turn
 from .engine import generate_reply
 from .memory import format_memory_for_prompt, load_latest_memory, save_memory, summarize_conversation
 from .prompts import PROMPTS, get_prompt_record, list_versions, save_version
+from .research_notes import delete_note, list_notes, save_note
 from .observer import (
     NO_CLIENT_REPLY,
     analyze_choice,
@@ -337,6 +338,63 @@ def observer_no_client_reply(request: NoClientReplyRequest):
     return {"outcome": outcome}
 
 
+# Amir's research notes (api/research_notes.py): saved on their own, never
+# part of the messages the agent gets.
+
+
+class ResearchNoteRequest(BaseModel):
+    text: str
+    tag: str | None = None
+    conversation_id: str | None = None
+    client_name: str | None = None
+    message_id: str | None = None
+    message_role: Literal["user", "assistant"] | None = None
+    message_text: str | None = None
+    quote: str | None = None
+
+
+def _clean(value: str | None) -> str | None:
+    return (value or "").strip() or None
+
+
+@app.post("/api/notes")
+def create_research_note(request: ResearchNoteRequest):
+    text = request.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="The note is empty.")
+    try:
+        return save_note(
+            {
+                "text": text,
+                "tag": _clean(request.tag),
+                "conversation_id": request.conversation_id,
+                "client_name": _clean(request.client_name),
+                "message_id": request.message_id,
+                "message_role": request.message_role,
+                "message_text": request.message_text,
+                "quote": _clean(request.quote),
+            }
+        )
+    except Exception as exc:
+        logger.exception("Saving a research note failed")
+        raise HTTPException(status_code=500, detail=f"Failed to save the note: {exc}")
+
+
+class DeleteNoteRequest(BaseModel):
+    # Only a note of the conversation on screen can be deleted from the chat.
+    conversation_id: str
+
+
+@app.post("/api/notes/{note_id}/delete")
+def delete_research_note(note_id: str, request: DeleteNoteRequest):
+    try:
+        delete_note(note_id, request.conversation_id)
+        return {"ok": True}
+    except Exception as exc:
+        logger.exception("Deleting research note %s failed", note_id)
+        raise HTTPException(status_code=500, detail=f"Failed to delete the note: {exc}")
+
+
 class EndConversationRequest(BaseModel):
     conversation_id: str
     client_name: str
@@ -411,6 +469,15 @@ def admin_save_prompt(name: str, request: PromptSaveRequest):
     except Exception as exc:
         logger.exception("Saving prompt %r failed", name)
         raise HTTPException(status_code=500, detail=f"Failed to save: {exc}")
+
+
+@app.get("/api/admin/notes", dependencies=[Depends(require_admin)])
+def admin_list_notes(tag: str | None = None):
+    try:
+        return {"notes": list_notes(_clean(tag))}
+    except Exception as exc:
+        logger.exception("Listing research notes failed")
+        raise HTTPException(status_code=500, detail=f"Failed to load the notes: {exc}")
 
 
 class LangGraphChatRequest(BaseModel):

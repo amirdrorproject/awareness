@@ -1,6 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import type { Message } from "@/lib/chat/types";
 import RunDetails from "./RunDetails";
+import { NOTE_TARGET_ATTR } from "./ResearchNotes";
 
 export default function MessageBubble({
   message,
@@ -25,10 +26,13 @@ export default function MessageBubble({
             : "bg-gray-100 text-gray-900 rounded-bl-sm"
         }`}
       >
+        {/* The dialogue text a research note can quote (not the run details). */}
         {isUser ? (
-          <p className="whitespace-pre-wrap break-words">{message.content}</p>
+          <p className="whitespace-pre-wrap break-words" {...{ [NOTE_TARGET_ATTR]: message.id }}>
+            {message.content}
+          </p>
         ) : (
-          <div className="space-y-2 break-words">
+          <div className="space-y-2 break-words" {...{ [NOTE_TARGET_ATTR]: message.id }}>
             <ReactMarkdown>{message.content}</ReactMarkdown>
           </div>
         )}
