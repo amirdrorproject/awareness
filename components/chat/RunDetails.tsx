@@ -406,9 +406,11 @@ export default function RunDetails({
             </Row>
 
             <Row label="ידע וכלים">
-              <div>
-                בנק הביטויים: {trace.knowledge_mode === "none" ? "כבוי" : trace.knowledge_mode === "full" ? "בנק מלא" : "חיפוש"}
-              </div>
+              {/* The expression bank (career agent's index) was removed in v10;
+                  only older traces have it on. */}
+              {trace.knowledge_mode && trace.knowledge_mode !== "none" && (
+                <div>בנק הביטויים: {trace.knowledge_mode === "full" ? "בנק מלא" : "חיפוש"}</div>
+              )}
               {calls.length > 0 ? calls.map((call, i) => <ToolCallLine key={i} call={call} />) : <div>לא הופעל כלי</div>}
             </Row>
 

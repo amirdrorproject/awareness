@@ -1,0 +1,5 @@
+# Test-only dependencies (Vercel installs requirements.txt only).
+-r requirements.txt
+pytest
+httpx
+python-dotenv

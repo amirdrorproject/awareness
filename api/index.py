@@ -137,14 +137,13 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     messages: list[ChatMessage]
     conversation_id: str | None = None
-    knowledge_mode: Literal["none", "search", "full"] = "none"
     # Who the client is, so their earlier conversations' memory can be loaded.
     client_name: str | None = None
-    # Adds the success-analysis module to the engine prompt, so the same
-    # conversation can be compared with and without it.
-    # The success-analysis module (success_module) and the v8
-    # conversation-states module (states_module) are no longer loaded every
-    # turn in v10; a client that still sends either field has it ignored.
+    # Fields older clients may still send, all ignored in v10: knowledge_mode
+    # (the expression bank, read from the career agent's index), the
+    # success-analysis module (success_module) and the v8
+    # conversation-states module (states_module). Pydantic drops unknown
+    # fields, so they never reach the engine.
 
 
 @app.post("/api/chat")
@@ -164,7 +163,7 @@ def chat(request: ChatRequest):
         reply = generate_reply(
             client,
             [{"role": m.role, "content": m.content} for m in request.messages],
-            request.knowledge_mode,
+            "none",
             system_suffix=format_memory_for_prompt(memory) if memory else None,
         )
         reply["trace"]["memory_loaded"] = memory is not None
@@ -174,7 +173,7 @@ def chat(request: ChatRequest):
         # A failed turn is saved too, so errors show up in the run history.
         trace = {
             "error": f"{type(exc).__name__}: {exc}",
-            "knowledge_mode": request.knowledge_mode,
+            "knowledge_mode": "none",
             "latency_s": round(time.monotonic() - started, 2),
         }
         if request.conversation_id and request.messages:
@@ -184,7 +183,7 @@ def chat(request: ChatRequest):
                 assistant_message=content,
                 model=None,
                 stop_reason="error",
-                knowledge_mode=request.knowledge_mode,
+                knowledge_mode="none",
                 client_name=client_name or None,
                 trace=trace,
             )
@@ -198,7 +197,7 @@ def chat(request: ChatRequest):
             assistant_message=reply["content"],
             model=reply["model"],
             stop_reason=reply["stop_reason"],
-            knowledge_mode=request.knowledge_mode,
+            knowledge_mode="none",
             tool_calls=reply["tool_calls"],
             client_name=client_name or None,
             trace=reply["trace"],

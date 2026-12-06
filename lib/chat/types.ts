@@ -1,8 +1,6 @@
 export type MessageRole = "user" | "assistant";
 export type MessageSource = "chat" | "langgraph";
 
-export type KnowledgeMode = "none" | "search" | "full";
-
 export interface ToolCall {
   name: string;
   input: Record<string, unknown>;

@@ -26,7 +26,7 @@ from api.engine import CLAUDE_MODEL, generate_reply, get_engine_prompt
 from api.memory import format_memory_for_prompt, summarize_conversation
 from scripts.long_conversation_test import SCENARIOS, simulate_client, transcript_text
 
-KNOWLEDGE_MODE = "full"
+KNOWLEDGE_MODE = "none"
 FIRST_SESSION = SCENARIOS["michal"]
 
 # The persona carries over; what happened between the sessions is new.

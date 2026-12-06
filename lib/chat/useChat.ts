@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   HumanComparison,
-  KnowledgeMode,
   Message,
   MessageSource,
   ObserverChoice,
@@ -34,7 +33,6 @@ export function useChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [isAssistantTyping, setIsAssistantTyping] = useState(false);
   const [useLangGraph, setUseLangGraph] = useState(false);
-  const [knowledgeMode, setKnowledgeMode] = useState<KnowledgeMode>("full");
   // The research switch: whether the observer reads each turn (three more
   // model calls per turn). On by default on this branch, which exists to try it.
   const [researchObserver, setResearchObserver] = useState(true);
@@ -309,7 +307,6 @@ export function useChat() {
                   content: trace?.turn_log ? `<log>\n${trace.turn_log.raw}\n</log>\n\n${content}` : content,
                 })),
                 conversation_id: threadIdRef.current,
-                knowledge_mode: knowledgeMode,
                 client_name: clientName.trim() || null,
               }),
             });
@@ -350,7 +347,7 @@ export function useChat() {
         setIsAssistantTyping(false);
       })();
     },
-    [useLangGraph, knowledgeMode, researchObserver, clientName, appendMessages, runObserver]
+    [useLangGraph, researchObserver, clientName, appendMessages, runObserver]
   );
 
   // Ends the conversation: Claude summarises what was established and it is
@@ -411,8 +408,6 @@ export function useChat() {
     isAssistantTyping,
     useLangGraph,
     setUseLangGraph,
-    knowledgeMode,
-    setKnowledgeMode,
     researchObserver,
     setResearchObserver,
     saveHumanNote,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useChat } from "@/lib/chat/useChat";
-import type { KnowledgeMode, NoteTarget } from "@/lib/chat/types";
+import type { NoteTarget } from "@/lib/chat/types";
 import MessageList from "./MessageList";
 import MessageInput from "./MessageInput";
 import { NoteComposer, SelectionNoteButton } from "./ResearchNotes";
@@ -14,8 +14,6 @@ export default function ChatWindow() {
     isAssistantTyping,
     useLangGraph,
     setUseLangGraph,
-    knowledgeMode,
-    setKnowledgeMode,
     researchObserver,
     setResearchObserver,
     saveHumanNote,
@@ -41,20 +39,6 @@ export default function ChatWindow() {
           Awareness Helper
         </h1>
         <div className="flex flex-col items-end gap-1">
-          <label className="flex items-center gap-1.5 text-xs text-gray-500">
-            Expression bank
-            <select
-              value={knowledgeMode}
-              disabled={useLangGraph}
-              onChange={(e) => setKnowledgeMode(e.target.value as KnowledgeMode)}
-              className="rounded border border-gray-300 bg-white px-1 py-0.5 text-xs"
-            >
-              {/* "search" (retrieval) stays available to the API and the
-                  comparison script, but full bank was chosen over it. */}
-              <option value="full">Full bank</option>
-              <option value="none">None</option>
-            </select>
-          </label>
           <label className="flex items-center gap-1.5 text-xs text-gray-500">
             <input
               type="checkbox"
