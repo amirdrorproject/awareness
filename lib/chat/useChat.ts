@@ -10,6 +10,7 @@ import type {
   ObserverComparison,
   ObserverRun,
   ObserverStory,
+  ResearchNote,
   RunTrace,
   ToolCall,
   TurnOutcome,
@@ -183,6 +184,62 @@ export function useChat() {
     [updateMessage, compareWithNote]
   );
 
+  // Research notes on this conversation. They live beside the messages, never
+  // in them, so nothing written here reaches the agent.
+  const [notes, setNotes] = useState<ResearchNote[]>([]);
+
+  const updateNote = useCallback((id: string, changes: Partial<ResearchNote>) => {
+    setNotes((current) => current.map((n) => (n.id === id ? { ...n, ...changes } : n)));
+  }, []);
+
+  const addNote = useCallback(
+    (fields: { text: string; tag: string | null; quote: string | null; messageId: string | null }) => {
+      const text = fields.text.trim();
+      if (!text) return;
+      const all = messagesRef.current;
+      const index = fields.messageId ? all.findIndex((m) => m.id === fields.messageId) : -1;
+      const message = index === -1 ? null : all[index];
+      // The turn's saved reply: the message itself, or the reply to a client message.
+      const turnReply = message
+        ? message.role === "assistant"
+          ? message
+          : all.slice(index + 1).find((m) => m.role === "assistant")
+        : null;
+      const note: ResearchNote = {
+        id: crypto.randomUUID(),
+        text,
+        tag: fields.tag?.trim() || null,
+        quote: fields.quote?.trim() || null,
+        messageId: message?.id ?? null,
+        afterMessageId: message ? null : (all[all.length - 1]?.id ?? null),
+        state: "saving",
+      };
+      setNotes((current) => [...current, note]);
+      postJson("/api/notes", {
+        text: note.text,
+        tag: note.tag,
+        quote: note.quote,
+        conversation_id: threadIdRef.current,
+        client_name: clientName.trim() || null,
+        message_id: turnReply?.dbId ?? null,
+        message_role: message?.role ?? null,
+        message_text: message?.content ?? null,
+      })
+        .then((saved) => updateNote(note.id, { dbId: saved.id, state: "saved" }))
+        .catch(() => updateNote(note.id, { state: "error" }));
+    },
+    [clientName, updateNote]
+  );
+
+  const deleteNote = useCallback((note: ResearchNote) => {
+    setNotes((current) => current.filter((n) => n.id !== note.id));
+    if (note.dbId) {
+      postJson(`/api/notes/${note.dbId}/delete`, { conversation_id: threadIdRef.current }).catch(() => {
+        // Gone from the screen; the saved copy can still be removed in Supabase.
+      });
+    }
+  }, []);
+
   const appendMessages = useCallback((added: Message[]) => {
     messagesRef.current = [...messagesRef.current, ...added];
     setMessages(messagesRef.current);
@@ -343,6 +400,8 @@ export function useChat() {
 
       messagesRef.current = [];
       setMessages([]);
+      // Already saved on their own; the next conversation starts without them.
+      setNotes([]);
       threadIdRef.current = crypto.randomUUID();
       previousAuditLogRef.current = "";
       setMemoryLoaded(null);
@@ -369,6 +428,9 @@ export function useChat() {
     researchObserver,
     setResearchObserver,
     saveHumanNote,
+    notes,
+    addNote,
+    deleteNote,
     clientName,
     setClientName,
     memoryLoaded,

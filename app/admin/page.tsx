@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import ResearchNotesAdmin from "@/components/admin/ResearchNotesAdmin";
 
 // Prompt editor for Amir: the engine prompt and the two memory prompts.
 // Every save is a new version (prompt_versions in Supabase); the chat uses the
@@ -41,6 +42,8 @@ async function adminFetch(path: string, password: string, init?: RequestInit) {
 export default function AdminPromptsPage() {
   const [password, setPassword] = useState("");
   const [authed, setAuthed] = useState(false);
+  // The page's two parts: the prompt editor and Amir's research notes.
+  const [view, setView] = useState<"prompts" | "notes">("prompts");
   const [prompts, setPrompts] = useState<PromptRecord[]>([]);
   const [active, setActive] = useState("");
   const [draft, setDraft] = useState("");
@@ -165,9 +168,38 @@ export default function AdminPromptsPage() {
     );
   }
 
+  const viewSwitch = (
+    <div className="flex gap-4 text-sm">
+      {(
+        [
+          ["prompts", "עריכת פרומפטים"],
+          ["notes", "הערות מחקר"],
+        ] as const
+      ).map(([name, label]) => (
+        <button
+          key={name}
+          // The draft stays in state, so switching never loses unsaved edits.
+          onClick={() => setView(name)}
+          className={name === view ? "text-xl font-semibold text-gray-900" : "text-gray-500 hover:text-gray-800"}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (view === "notes") {
+    return (
+      <main dir="rtl" className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
+        {viewSwitch}
+        <ResearchNotesAdmin password={password} />
+      </main>
+    );
+  }
+
   return (
     <main dir="rtl" className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
-      <h1 className="text-xl font-semibold text-gray-900">עריכת פרומפטים</h1>
+      {viewSwitch}
 
       <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
         {prompts.map((p) => (
