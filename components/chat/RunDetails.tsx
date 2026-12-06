@@ -379,16 +379,21 @@ export default function RunDetails({
                 )}
               </div>
               <div>פרומפט המנוע: {formatVersion(trace.prompt)}</div>
-              <div>
-                מודול ניתוח הצלחה:{" "}
-                {!trace.success_module
-                  ? "לא נטען"
-                  : `נטען, ${formatVersion(trace.success_module === true ? null : trace.success_module)}. אין לו מנגנון הפעלה נפרד: כשהוא נטען, הוא חלק מהפרומפט בכל תור.`}
-              </div>
-              <div>
-                מודול מצבי שיחה ולוג:{" "}
-                {!trace.states_module ? "כבוי" : formatVersion(trace.states_module === true ? null : trace.states_module)}
-              </div>
+              {/* Only traces from before v10 record these two modules. */}
+              {"success_module" in trace && (
+                <div>
+                  מודול ניתוח הצלחה:{" "}
+                  {!trace.success_module
+                    ? "לא נטען"
+                    : `נטען, ${formatVersion(trace.success_module === true ? null : trace.success_module)}. אין לו מנגנון הפעלה נפרד: כשהוא נטען, הוא חלק מהפרומפט בכל תור.`}
+                </div>
+              )}
+              {"states_module" in trace && (
+                <div>
+                  מודול מצבי שיחה ולוג:{" "}
+                  {!trace.states_module ? "כבוי" : formatVersion(trace.states_module === true ? null : trace.states_module)}
+                </div>
+              )}
               <div>היסטוריה: {trace.history_messages} הודעות</div>
               {trace.system_suffix ? (
                 <details>

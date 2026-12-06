@@ -25,7 +25,6 @@ ENGINE_PROMPT = "engine_beta"
 # name -> (file fallback, label shown in /admin)
 PROMPTS = {
     ENGINE_PROMPT: ("engine.md", "פרומפט המנוע (בטא)"),
-    "module_success": ("module_success.md", "מודול ניתוח הצלחה"),
     "observer": ("observer.md", "פרומפט הצופה המחקרי"),
     "observer_human": ("observer_human.md", "השוואה למה שאמיר זיהה"),
     "memory_summary": ("memory_summary.md", "מה נשמר בסוף שיחה"),

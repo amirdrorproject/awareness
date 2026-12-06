@@ -92,7 +92,6 @@ def generate_reply(
     messages: list[dict],
     knowledge_mode: str = "none",
     system_suffix: str | None = None,
-    module: dict | None = None,
 ) -> dict:
     """Runs one agent turn: the engine prompt + conversation, plus whichever
     knowledge tool the mode allows. Returns the reply text, every tool call,
@@ -100,11 +99,11 @@ def generate_reply(
     summaries, tokens, latency, cost) for the run-details panel.
 
     `system_suffix` is appended to the engine prompt - the client's memory in
-    the chat, and prompt variants in the test scripts. `module` is the prompt
-    record of an optional module (success analysis); its text goes right after
-    the engine prompt. A <log> block in the reply, if the agent writes one, is
+    the chat, and prompt variants in the test scripts. A <log> block in the reply, if the agent writes one, is
     cut out and returned in the trace, with simple checks on the reply. (The
-    v8 conversation-states module that asked for it was removed for v10.)"""
+    v8 conversation-states module that asked for it was removed for v10, and
+    the success-analysis module is no longer loaded every turn: in v10 it is
+    tool 1 in the library, retrieved only when needed.)"""
     started = time.monotonic()
     tools = TOOLS_BY_MODE[knowledge_mode]
     prompt_record = get_prompt_record(ENGINE_PROMPT)
@@ -112,7 +111,6 @@ def generate_reply(
         part
         for part in (
             prompt_record["content"],
-            module and module["content"],
             system_suffix,
         )
         if part
@@ -195,9 +193,6 @@ def generate_reply(
             "created_at": prompt_record["created_at"],
             "note": prompt_record["note"],
         },
-        # Which version of the success-analysis module was in the prompt, if any.
-        "success_module": module
-        and {"source": module["source"], "created_at": module["created_at"], "note": module["note"]},
         "turn_log": turn_log,
         "checks": check_reply(content, turn_log, log_expected=False),
         "system_suffix": system_suffix,

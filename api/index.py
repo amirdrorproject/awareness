@@ -142,9 +142,9 @@ class ChatRequest(BaseModel):
     client_name: str | None = None
     # Adds the success-analysis module to the engine prompt, so the same
     # conversation can be compared with and without it.
-    success_module: bool = False
-    # The v8 conversation-states module (states_module) was removed for v10;
-    # a client that still sends the field has it ignored.
+    # The success-analysis module (success_module) and the v8
+    # conversation-states module (states_module) are no longer loaded every
+    # turn in v10; a client that still sends either field has it ignored.
 
 
 @app.post("/api/chat")
@@ -166,7 +166,6 @@ def chat(request: ChatRequest):
             [{"role": m.role, "content": m.content} for m in request.messages],
             request.knowledge_mode,
             system_suffix=format_memory_for_prompt(memory) if memory else None,
-            module=get_prompt_record("module_success") if request.success_module else None,
         )
         reply["trace"]["memory_loaded"] = memory is not None
     except Exception as exc:
@@ -176,7 +175,6 @@ def chat(request: ChatRequest):
         trace = {
             "error": f"{type(exc).__name__}: {exc}",
             "knowledge_mode": request.knowledge_mode,
-            "success_module": request.success_module or None,
             "latency_s": round(time.monotonic() - started, 2),
         }
         if request.conversation_id and request.messages:

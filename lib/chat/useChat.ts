@@ -35,9 +35,6 @@ export function useChat() {
   const [isAssistantTyping, setIsAssistantTyping] = useState(false);
   const [useLangGraph, setUseLangGraph] = useState(false);
   const [knowledgeMode, setKnowledgeMode] = useState<KnowledgeMode>("full");
-  // Whether the success-analysis module is added to the engine prompt.
-  // On by default on this branch, which exists to try the module out.
-  const [successModule, setSuccessModule] = useState(true);
   // The research switch: whether the observer reads each turn (three more
   // model calls per turn). On by default on this branch, which exists to try it.
   const [researchObserver, setResearchObserver] = useState(true);
@@ -314,7 +311,6 @@ export function useChat() {
                 conversation_id: threadIdRef.current,
                 knowledge_mode: knowledgeMode,
                 client_name: clientName.trim() || null,
-                success_module: successModule,
               }),
             });
             if (!res.ok) throw new Error(`Request failed: ${res.status}`);
@@ -354,7 +350,7 @@ export function useChat() {
         setIsAssistantTyping(false);
       })();
     },
-    [useLangGraph, knowledgeMode, successModule, researchObserver, clientName, appendMessages, runObserver]
+    [useLangGraph, knowledgeMode, researchObserver, clientName, appendMessages, runObserver]
   );
 
   // Ends the conversation: Claude summarises what was established and it is
@@ -417,8 +413,6 @@ export function useChat() {
     setUseLangGraph,
     knowledgeMode,
     setKnowledgeMode,
-    successModule,
-    setSuccessModule,
     researchObserver,
     setResearchObserver,
     saveHumanNote,
