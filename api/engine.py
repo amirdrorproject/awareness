@@ -93,7 +93,6 @@ def generate_reply(
     knowledge_mode: str = "none",
     system_suffix: str | None = None,
     module: dict | None = None,
-    states_module: dict | None = None,
 ) -> dict:
     """Runs one agent turn: the engine prompt + conversation, plus whichever
     knowledge tool the mode allows. Returns the reply text, every tool call,
@@ -103,9 +102,9 @@ def generate_reply(
     `system_suffix` is appended to the engine prompt - the client's memory in
     the chat, and prompt variants in the test scripts. `module` is the prompt
     record of an optional module (success analysis); its text goes right after
-    the engine prompt. `states_module` is the conversation-states module, which
-    has the agent open its reply with a <log> block; the log is cut out of the
-    reply and returned in the trace, with simple checks on the reply."""
+    the engine prompt. A <log> block in the reply, if the agent writes one, is
+    cut out and returned in the trace, with simple checks on the reply. (The
+    v8 conversation-states module that asked for it was removed for v10.)"""
     started = time.monotonic()
     tools = TOOLS_BY_MODE[knowledge_mode]
     prompt_record = get_prompt_record(ENGINE_PROMPT)
@@ -114,7 +113,6 @@ def generate_reply(
         for part in (
             prompt_record["content"],
             module and module["content"],
-            states_module and states_module["content"],
             system_suffix,
         )
         if part
@@ -200,10 +198,8 @@ def generate_reply(
         # Which version of the success-analysis module was in the prompt, if any.
         "success_module": module
         and {"source": module["source"], "created_at": module["created_at"], "note": module["note"]},
-        "states_module": states_module
-        and {"source": states_module["source"], "created_at": states_module["created_at"], "note": states_module["note"]},
         "turn_log": turn_log,
-        "checks": check_reply(content, turn_log, log_expected=states_module is not None),
+        "checks": check_reply(content, turn_log, log_expected=False),
         "system_suffix": system_suffix,
         "knowledge_mode": knowledge_mode,
         "history_messages": history_messages,

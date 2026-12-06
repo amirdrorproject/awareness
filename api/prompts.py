@@ -26,7 +26,6 @@ ENGINE_PROMPT = "engine_beta"
 PROMPTS = {
     ENGINE_PROMPT: ("engine.md", "פרומפט המנוע (בטא)"),
     "module_success": ("module_success.md", "מודול ניתוח הצלחה"),
-    "module_states": ("module_states.md", "מודול מצבי שיחה ולוג תור"),
     "observer": ("observer.md", "פרומפט הצופה המחקרי"),
     "observer_human": ("observer_human.md", "השוואה למה שאמיר זיהה"),
     "memory_summary": ("memory_summary.md", "מה נשמר בסוף שיחה"),
