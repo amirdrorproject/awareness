@@ -164,7 +164,7 @@ def chat(request: ChatRequest):
         reply = generate_reply(
             client,
             [{"role": m.role, "content": m.content} for m in request.messages],
-            "none",
+            "library",
             system_suffix=format_memory_for_prompt(memory) if memory else None,
         )
         reply["trace"]["memory_loaded"] = memory is not None
@@ -174,7 +174,7 @@ def chat(request: ChatRequest):
         # A failed turn is saved too, so errors show up in the run history.
         trace = {
             "error": f"{type(exc).__name__}: {exc}",
-            "knowledge_mode": "none",
+            "knowledge_mode": "library",
             "latency_s": round(time.monotonic() - started, 2),
         }
         if request.conversation_id and request.messages:
@@ -184,7 +184,7 @@ def chat(request: ChatRequest):
                 assistant_message=content,
                 model=None,
                 stop_reason="error",
-                knowledge_mode="none",
+                knowledge_mode="library",
                 client_name=client_name or None,
                 trace=trace,
             )
@@ -198,7 +198,7 @@ def chat(request: ChatRequest):
             assistant_message=reply["content"],
             model=reply["model"],
             stop_reason=reply["stop_reason"],
-            knowledge_mode="none",
+            knowledge_mode="library",
             tool_calls=reply["tool_calls"],
             client_name=client_name or None,
             trace=reply["trace"],

@@ -41,6 +41,15 @@ function ToolCallLine({ call }: { call: ToolCall }) {
       {typeof query === "string" && <>: &quot;{query}&quot;</>}
       {call.error ? (
         <div className="text-red-600">{call.error}</div>
+      ) : call.output?.units ? (
+        <ul>
+          {call.output.units.length === 0 && <li>לא נמצאה יחידה</li>}
+          {call.output.units.map((unit) => (
+            <li key={unit} dir="ltr" className="text-right">
+              {unit} ({hits.filter((hit) => hit.doc_id === unit).length} chunks)
+            </li>
+          ))}
+        </ul>
       ) : scored ? (
         <ul>
           {hits.map((hit) => (

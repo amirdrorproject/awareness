@@ -4,6 +4,8 @@
 2. The v8 conversation-states module and its log are not loaded.
 3. The success-analysis module is not loaded on every turn.
 4. The agent is disconnected from the career agent's Pinecone index.
+5. The turn log is filled by a separate call; the code records turn_meta.
+6. The agent retrieves from the Business Awareness library, in its own index.
 
 Old traces (v8 logs) must still be readable: data already collected is kept.
 """
@@ -14,6 +16,7 @@ from pathlib import Path
 import pytest
 
 from api.knowledge import KNOWLEDGE_MODES, TOOLS_BY_MODE, run_tool
+from api.library import LIBRARY_INDEX, SEARCH_LIBRARY_TOOL
 from api.prompts import ENGINE_PROMPT, PROMPTS
 from api.turn_log import extract_log
 
@@ -143,24 +146,25 @@ def test_frontend_no_longer_sends_the_old_switches():
 # --- Step 4: disconnected from the career agent's index -----------------------
 
 
-def test_agent_has_no_tools_from_the_career_index():
-    assert KNOWLEDGE_MODES == ("none",)
-    assert TOOLS_BY_MODE == {"none": []}
+def test_the_only_tool_is_the_ba_library():
+    assert KNOWLEDGE_MODES == ("library", "none")
+    assert TOOLS_BY_MODE == {"library": [SEARCH_LIBRARY_TOOL], "none": []}
     with pytest.raises(ValueError):
         run_tool("get_expression_bank", {})
 
 
-def test_knowledge_module_does_not_use_pinecone():
-    source = (ROOT / "api" / "knowledge.py").read_text(encoding="utf-8")
-    assert "import pinecone" not in source and "from pinecone" not in source
+def test_nothing_reads_the_career_index():
+    assert LIBRARY_INDEX == "business-awareness"
+    for path in ("api/knowledge.py", "api/library.py", "api/engine.py"):
+        assert "career-agent-rag-beta" not in (ROOT / path).read_text(encoding="utf-8").split('"""', 2)[-1]
 
 
-def test_chat_sends_no_tools_and_never_touches_pinecone(chat):
+def test_chat_offers_the_library_and_touches_no_pinecone_without_a_call(chat):
     # The `chat` fixture makes Pinecone raise if anything constructs it.
     data, requests = chat(knowledge_mode="full")
-    assert "tools" not in requests[0]
+    assert requests[0]["tools"] == [SEARCH_LIBRARY_TOOL]
     assert data["tool_calls"] == []
-    assert data["trace"]["knowledge_mode"] == "none"
+    assert data["trace"]["knowledge_mode"] == "library"
 
 
 # --- Live: the real Supabase (RUN_LIVE_TESTS=1) -------------------------------
@@ -300,3 +304,73 @@ def test_turn_log_failure_is_reported_not_raised(turn_log):
     data, _, saved = turn_log(None)  # the model returned no parsed output
     assert "error" in data
     assert saved == []
+
+
+# --- Step 6: the Business Awareness library ----------------------------------
+
+import api.library  # noqa: E402
+from scripts.build_ba_library import MAPPING, from_success_module  # noqa: E402
+
+UNIT = [
+    {"id": "rag_success_stories_analysis__chunk_001", "doc_id": "rag_success_stories_analysis", "chunk_title": "פתיחה",
+     "text": "הסוכן משתמש במסמך זה...", "tool": "1", "subtool": "ניתוח מצבי הצלחה", "doc_type": "הנחיות לסוכן", "status": "פעיל"},
+    {"id": "rag_success_stories_analysis__chunk_002", "doc_id": "rag_success_stories_analysis", "chunk_title": "מטרת התהליך",
+     "text": "...", "tool": "1", "subtool": "ניתוח מצבי הצלחה", "doc_type": "הנחיות לסוכן", "status": "פעיל"},
+]
+
+
+def test_library_mapping_uses_v10_names():
+    engine = ENGINE_FILE.read_text(encoding="utf-8")
+    for doc_id, (tool, subtool, doc_type, status) in MAPPING.items():
+        assert tool in {"1", "2"}
+        assert subtool in engine, f"{doc_id}: subtool {subtool!r} is not a v10 name"
+        assert doc_type in {"הנחיות לסוכן", "בנק עזר"}
+        assert status == "פעיל"
+    # What Amir listed: tool 1, patterns 2 and the blocks - and nothing from the career agent.
+    assert {"rag_success_stories_analysis", "ba_module_success", "rag_bank_patterns"} <= set(MAPPING)
+    assert sorted(d[:12] for d in MAPPING if d.startswith("rag_blocks_")) == [f"rag_blocks_{n}" for n in range(1, 7)]
+    assert not any(word in d for d in MAPPING for word in ("cv", "bank_emotional", "framing", "proposal"))
+
+
+def test_success_module_is_chunked_by_section():
+    records = from_success_module()
+    assert [r["chunk_title"] for r in records] == [
+        "מודול: ניתוח מצבי הצלחה",
+        "מתי להציע אותו",
+        "איך לנהל את החקירה",
+        "מה נחשב להתקדמות",
+    ]
+    assert all(r["tool"] == "1" and r["_id"].startswith("ba_module_success__chunk_") for r in records)
+    text = (ROOT / "prompts" / "module_success.md").read_text(encoding="utf-8")
+    for r in records:
+        assert r["text"] in text
+
+
+def test_library_returns_whole_units_with_their_metadata():
+    text = api.library.format_units([UNIT])
+    assert text.startswith("[כלי 1 · ניתוח מצבי הצלחה · הנחיות לסוכן · rag_success_stories_analysis]")
+    assert "פתיחה" in text and "מטרת התהליך" in text
+    assert api.library.format_units([]) == "לא נמצאה יחידה מתאימה בספרייה."
+
+
+def test_a_library_call_records_its_chunk_ids(chat, monkeypatch):
+    monkeypatch.setattr(api.library, "search_library", lambda query: {"query": query, "units": [UNIT]})
+    data, requests = chat(tool_use={"name": "search_library", "input": {"query": "סיפור הצלחה"}})
+    assert len(requests) == 2  # the tool call, then the reply
+    sent_back = requests[1]["messages"][-1]["content"][0]
+    assert sent_back["type"] == "tool_result" and "מטרת התהליך" in sent_back["content"]
+    assert data["tool_calls"][0]["output"]["units"] == ["rag_success_stories_analysis"]
+    assert data["trace"]["turn_meta"]["chunk_ids"] == [c["id"] for c in UNIT]
+
+
+@pytest.mark.live
+def test_live_library_index_is_built_and_retrieves():
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env.local")
+    api.library.load_library.cache_clear()
+    units = api.library.load_library()
+    assert set(units) == set(MAPPING)
+    assert sum(len(chunks) for chunks in units.values()) == 47
+    _, record = api.library.run_search({"query": "הלקוח סיפר על הצלחה ולא יודע איך עשה את זה"})
+    assert record["units"][0] in {"rag_success_stories_analysis", "ba_module_success"}

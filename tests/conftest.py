@@ -13,18 +13,31 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api.index
+import api.library
 
 
 class FakeMessages:
     """Stands in for client.beta.messages: records every request and answers
     with a fixed text reply."""
 
-    def __init__(self, reply_text: str):
+    def __init__(self, reply_text: str, tool_use: dict | None = None):
         self.reply_text = reply_text
+        # If set, the first response calls this tool ({"name", "input"}).
+        self.tool_use = tool_use
         self.requests: list[dict] = []
 
     def create(self, **kwargs):
         self.requests.append(kwargs)
+        if self.tool_use and len(self.requests) == 1:
+            block = SimpleNamespace(type="tool_use", id="toolu_1", **self.tool_use)
+            return SimpleNamespace(
+                content=[block],
+                stop_reason="tool_use",
+                model=kwargs["model"],
+                usage=SimpleNamespace(
+                    input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0
+                ),
+            )
         return SimpleNamespace(
             content=[SimpleNamespace(type="text", text=self.reply_text)],
             stop_reason="end_turn",
@@ -56,8 +69,8 @@ class FakeParse:
 
 
 class FakeAnthropic:
-    def __init__(self, reply_text: str = "", parsed_output=None):
-        self.beta = SimpleNamespace(messages=FakeMessages(reply_text))
+    def __init__(self, reply_text: str = "", parsed_output=None, tool_use: dict | None = None):
+        self.beta = SimpleNamespace(messages=FakeMessages(reply_text, tool_use))
         self.messages = FakeParse(parsed_output)
 
 
@@ -81,17 +94,18 @@ def offline(monkeypatch):
         raise AssertionError("The chat path must not touch Pinecone (the career agent's index).")
 
     monkeypatch.setattr(api.index, "Pinecone", no_pinecone)
+    monkeypatch.setattr(api.library, "Pinecone", no_pinecone)
 
 
 @pytest.fixture
 def chat(offline, monkeypatch):
     """Posts to /api/chat with a fake Anthropic client. Returns (response json,
     the requests the agent sent to Claude)."""
-    fake = FakeAnthropic("מה התפקיד שלך?")
-    monkeypatch.setattr(api.index.anthropic, "Anthropic", lambda **kwargs: fake)
     client = TestClient(api.index.app)
 
-    def post(**body):
+    def post(tool_use: dict | None = None, **body):
+        fake = FakeAnthropic("מה התפקיד שלך?", tool_use=tool_use)
+        monkeypatch.setattr(api.index.anthropic, "Anthropic", lambda **kwargs: fake)
         body.setdefault("messages", [{"role": "user", "content": "היי"}])
         response = client.post("/api/chat", json=body)
         assert response.status_code == 200, response.text

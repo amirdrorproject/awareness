@@ -4,8 +4,9 @@ export type MessageSource = "chat" | "langgraph";
 export interface ToolCall {
   name: string;
   input: Record<string, unknown>;
-  // score is only present for search hits; the full bank has none.
-  output?: { query?: string; hits?: { title: string; score?: number }[] };
+  // search_library (v10): the units returned and every chunk in them.
+  // Older traces (expression bank): hits with a score for search, none for the full bank.
+  output?: { query?: string; units?: string[]; hits?: { title: string; id?: string; doc_id?: string; score?: number }[] };
   error?: string;
 }
 
