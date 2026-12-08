@@ -22,9 +22,13 @@ PROMPTS_DIR = Path(__file__).resolve().parent.parent / "prompts"
 # (v8) - each simulation runs on exactly the prompt it names.
 ENGINE_PROMPT = "engine_beta"
 
+# The v10 internal-movement log: the fields the agent writes before each reply.
+LOG_MODULE = "module_log"
+
 # name -> (file fallback, label shown in /admin)
 PROMPTS = {
     ENGINE_PROMPT: ("engine.md", "פרומפט המנוע (בטא)"),
+    LOG_MODULE: ("module_log.md", "תיעוד התנועה הפנימית (לוג)"),
     "observer": ("observer.md", "פרומפט הצופה המחקרי"),
     "observer_human": ("observer_human.md", "השוואה למה שאמיר זיהה"),
     "memory_summary": ("memory_summary.md", "מה נשמר בסוף שיחה"),

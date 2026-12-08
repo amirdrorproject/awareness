@@ -37,6 +37,8 @@ export interface RunTrace {
   // Same for the conversation-states module, under which the agent logs each turn.
   states_module?: { source: "admin" | "file"; created_at: string | null; note: string | null } | true | null;
   turn_log?: TurnLog | null;
+  // What the code records on every turn, with or without the agent's log (v10 on).
+  turn_meta?: TurnMeta;
   checks?: ReplyChecks;
   system_suffix?: string | null;
   memory_loaded?: boolean;
@@ -51,8 +53,27 @@ export interface RunTrace {
 }
 
 // The agent's own log, written before its reply (api/turn_log.py). Any field
-// can be missing if the agent left it out.
+// can be missing if the agent left it out; a field with nothing to record is "אין".
 export interface TurnLog {
+  // Which log the agent wrote: v10 (internal movement) or v8 (conversation states).
+  // Logs saved before v10 have no version and are v8.
+  version?: "v10" | "v8";
+  // v10 fields.
+  requested?: string;
+  bridge?: string;
+  client_style?: string;
+  readiness?: string;
+  open_threads?: string;
+  reply_role?: string;
+  loose_end?: string;
+  existing_tool?: string;
+  value_signal?: string;
+  tool_unit?: string;
+  exception?: string;
+  // The v10 response role reply_role starts with; null for a role in the agent's own words.
+  role_type?: string | null;
+  has_exception?: boolean;
+  // v8 fields.
   state?: string;
   observed?: string;
   task?: string;
@@ -67,6 +88,14 @@ export interface TurnLog {
   // The move from the fixed list that `move` starts with, if any.
   move_type: string | null;
   raw: string;
+}
+
+export interface TurnMeta {
+  prompt_version: PromptVersion;
+  log_module_version: PromptVersion;
+  chunk_ids: string[];
+  turn_number: number;
+  recorded_at: string;
 }
 
 // What the reply actually did, checked in code.

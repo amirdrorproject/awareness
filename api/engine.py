@@ -2,12 +2,13 @@ import logging
 import os
 import subprocess
 import time
+from datetime import datetime, timezone
 from functools import lru_cache
 
 import anthropic
 
 from .knowledge import TOOLS_BY_MODE, run_tool
-from .prompts import ENGINE_PROMPT, get_prompt, get_prompt_record
+from .prompts import ENGINE_PROMPT, LOG_MODULE, get_prompt, get_prompt_record
 from .turn_log import check_reply, extract_log
 
 logger = logging.getLogger("api.engine")
@@ -70,6 +71,10 @@ def get_engine_prompt() -> str:
     return get_prompt(ENGINE_PROMPT)
 
 
+def _version(record: dict) -> dict:
+    return {"source": record["source"], "created_at": record["created_at"], "note": record["note"]}
+
+
 def _estimate_cost(model: str, usage: dict) -> float | None:
     prices = PRICES_PER_MTOK.get(model)
     if prices is None:
@@ -100,17 +105,23 @@ def generate_reply(
 
     `system_suffix` is appended to the engine prompt - the client's memory in
     the chat, and prompt variants in the test scripts. A <log> block in the reply, if the agent writes one, is
-    cut out and returned in the trace, with simple checks on the reply. (The
-    v8 conversation-states module that asked for it was removed for v10, and
-    the success-analysis module is no longer loaded every turn: in v10 it is
-    tool 1 in the library, retrieved only when needed.)"""
+    cut out and returned in the trace, with simple checks on the reply. The
+    log module, which asks for it (the v10 internal-movement fields), is
+    loaded on every turn right after the engine prompt. What the code records
+    itself - prompt and module versions, chunk ids, turn number, time - goes
+    in the trace's turn_meta, so it is there even when the agent writes no log.
+    (The v8 conversation-states module was removed for v10, and the success-
+    analysis module is no longer loaded every turn: in v10 it is tool 1 in the
+    library, retrieved only when needed.)"""
     started = time.monotonic()
     tools = TOOLS_BY_MODE[knowledge_mode]
     prompt_record = get_prompt_record(ENGINE_PROMPT)
+    log_module = get_prompt_record(LOG_MODULE)
     system = "\n\n".join(
         part
         for part in (
             prompt_record["content"],
+            log_module["content"],
             system_suffix,
         )
         if part
@@ -194,7 +205,19 @@ def generate_reply(
             "note": prompt_record["note"],
         },
         "turn_log": turn_log,
-        "checks": check_reply(content, turn_log, log_expected=False),
+        "turn_meta": {
+            "prompt_version": _version(prompt_record),
+            "log_module_version": _version(log_module),
+            # Library chunks the agent retrieved this turn (none until the
+            # library tool is added).
+            "chunk_ids": [
+                hit["id"] for call in tool_calls for hit in (call.get("output") or {}).get("hits", []) if hit.get("id")
+            ],
+            # The client's messages so far, this one included.
+            "turn_number": sum(1 for m in messages[:history_messages] if m["role"] == "user"),
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
+        },
+        "checks": check_reply(content, turn_log, log_expected=True),
         "system_suffix": system_suffix,
         "knowledge_mode": knowledge_mode,
         "history_messages": history_messages,

@@ -75,11 +75,29 @@ function formatVersion(version?: PromptVersion | null) {
     : "הגרסה שבקוד";
 }
 
+// The v10 log fields, in the order the log module asks for them.
+const V10_LOG_FIELDS: [keyof TurnLog, string][] = [
+  ["requested", "מה הלקוח ביקש"],
+  ["bridge", "גשר"],
+  ["client_style", "סגנון הלקוח"],
+  ["readiness", "בשלות"],
+  ["open_threads", "חוטים פתוחים"],
+  ["reply_role", "תפקיד התגובה"],
+  ["hypothesis", "השערה"],
+  ["loose_end", "קצה חוט"],
+  ["existing_tool", "כלי שהלקוח כבר משתמש בו"],
+  ["value_signal", "סימן ערך מהלקוח"],
+  ["tool_unit", "כלי ויחידה"],
+  ["exception", "חריג"],
+];
+
 function TurnLogBlock({ log, checks }: { log?: TurnLog | null; checks?: ReplyChecks }) {
   return (
     <div className="flex flex-col gap-2 rounded-lg bg-white/70 p-2.5">
       <p className="text-gray-500">לוג הסוכן: מה הסוכן עצמו כתב לפני התגובה.</p>
-      {log ? (
+      {log?.version === "v10" ? (
+        V10_LOG_FIELDS.map(([key, label]) => <AnalysisField key={key} label={label} text={(log[key] as string | undefined) ?? "—"} />)
+      ) : log ? (
         <>
           <AnalysisField label="מצב השיחה" text={log.state ?? "—"} />
           <AnalysisField label="מאפיינים נצפים" text={log.observed ?? "—"} />
@@ -324,7 +342,9 @@ export default function RunDetails({
         trace.latency_s !== undefined && `${trace.latency_s} שנ'`,
         calls.length > 0 ? `${calls.length} כלים` : "בלי כלים",
         trace.success_module && "עם מודול הצלחה",
-        trace.turn_log?.states.length && `מצב ${trace.turn_log.states.map((l) => `${l}׳`).join("+")}`,
+        trace.turn_meta && `תור ${trace.turn_meta.turn_number}`,
+        trace.turn_log?.role_type,
+        trace.turn_log?.states?.length && `מצב ${trace.turn_log.states.map((l) => `${l}׳`).join("+")}`,
         trace.checks && trace.checks.flags.length > 0 && `⚠ ${trace.checks.flags.length}`,
         trace.memory_loaded && "עם זיכרון",
       ]
@@ -341,7 +361,8 @@ export default function RunDetails({
           </Row>
         ) : (
           <>
-            {trace.states_module && <TurnLogBlock log={trace.turn_log} checks={trace.checks} />}
+            {/* v8 traces have a log only when the states module was on; from v10 the log module is always on. */}
+            {(trace.states_module || trace.turn_meta) && <TurnLogBlock log={trace.turn_log} checks={trace.checks} />}
 
             {observer && (
               <ObserverBlock
@@ -379,6 +400,15 @@ export default function RunDetails({
                 )}
               </div>
               <div>פרומפט המנוע: {formatVersion(trace.prompt)}</div>
+              {trace.turn_meta && (
+                <>
+                  <div>מודול הלוג: {formatVersion(trace.turn_meta.log_module_version)}</div>
+                  <div>
+                    תור {trace.turn_meta.turn_number} · {formatDate(trace.turn_meta.recorded_at)} · chunks:{" "}
+                    {trace.turn_meta.chunk_ids.length ? trace.turn_meta.chunk_ids.join(", ") : "לא נשלפו"}
+                  </div>
+                </>
+              )}
               {/* Only traces from before v10 record these two modules. */}
               {"success_module" in trace && (
                 <div>

@@ -176,11 +176,11 @@ def analyze_choice(client: anthropic.Anthropic, messages: list[dict], reply: str
 
 
 def compare_with_log(client: anthropic.Anthropic, story: dict, choice: dict, turn_log: dict | None) -> dict:
-    """Call 3: calls 1-2 against the agent's log. Without a log (the states
-    module was off) or without opportunities there is nothing to compare, so
+    """Call 3: calls 1-2 against the agent's log. Without a log (the agent
+    didn't write one) or without opportunities there is nothing to compare, so
     no call is made and the reason is saved instead."""
     if not turn_log:
-        return {"items": [], "conclusion": "", "skipped": "אין לוג סוכן בתור הזה (מודול מצבי השיחה כבוי או שהסוכן לא כתב לוג), ולכן אין למה להשוות."}
+        return {"items": [], "conclusion": "", "skipped": "אין לוג סוכן בתור הזה (הסוכן לא כתב לוג), ולכן אין למה להשוות."}
     if not story.get("opportunities"):
         return {"items": [], "conclusion": "", "skipped": "בקריאה 1 לא זוהו הזדמנויות לחשיבה, ולכן אין מה להשוות."}
     content = (
