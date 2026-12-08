@@ -42,6 +42,7 @@ export default function MessageBubble({
             trace={message.trace}
             toolCalls={message.toolCalls}
             observer={message.observer}
+            turnLogState={message.turnLogState}
             humanNote={message.humanNote}
             onSaveNote={(text) => onSaveNote(message.id, text)}
             nextClientMessage={nextClientMessage}

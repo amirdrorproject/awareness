@@ -6,9 +6,11 @@ it didn't see it, saw it and gave it no weight, or saw it and chose otherwise.
    agent's reply, so what could be seen doesn't depend on the agent. The same
    call also judges the previous turn's outcome from the client's answer.
 2. The agent's choice, from the reply and call 1.
-3. The comparison of calls 1-2 with the agent's own <log>. Never the thinking
-   summary: passing Claude's thinking to another call counts as reasoning
-   extraction under Anthropic's terms, so the log is used instead.
+3. The comparison of calls 1-2 with the turn log. Until v10 that was the
+   agent's own <log>; from v10 it is the log the separate call fills after the
+   reply (api/turn_record.py). Never the thinking summary: passing Claude's
+   thinking to another call counts as reasoning extraction under Anthropic's
+   terms.
 
 Each call gets the earlier results and never rewrites them; each is saved
 separately on the reply's trace. Amir can also write what he sees in the story
@@ -90,7 +92,9 @@ def _transcript(messages: list[dict]) -> str:
     return "\n\n".join(f"{'לקוח' if m['role'] == 'user' else 'סוכן'}: {m['content']}" for m in messages)
 
 
-def _run(client: anthropic.Anthropic, prompt_name: str, content: str, schema: type[BaseModel]) -> dict:
+def _run(
+    client: anthropic.Anthropic, prompt_name: str, content: str, schema: type[BaseModel], effort: str = OBSERVER_EFFORT
+) -> dict:
     """One observer call; returns its fields plus how it ran (model, prompt
     version, tokens, cost), so each saved step documents itself."""
     started = time.monotonic()
@@ -99,7 +103,7 @@ def _run(client: anthropic.Anthropic, prompt_name: str, content: str, schema: ty
         model=CLAUDE_MODEL,
         max_tokens=16000,
         thinking={"type": "adaptive"},
-        output_config={"effort": OBSERVER_EFFORT},
+        output_config={"effort": effort},
         system=prompt["content"],
         messages=[{"role": "user", "content": content}],
         output_format=schema,
@@ -114,7 +118,7 @@ def _run(client: anthropic.Anthropic, prompt_name: str, content: str, schema: ty
         **response.parsed_output.model_dump(),
         "meta": {
             "model": response.model,
-            "effort": OBSERVER_EFFORT,
+            "effort": effort,
             "prompt": {"source": prompt["source"], "created_at": prompt["created_at"], "note": prompt["note"]},
             "usage": usage,
             "cost_usd": _estimate_cost(response.model, usage),

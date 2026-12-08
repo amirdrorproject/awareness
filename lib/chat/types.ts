@@ -55,9 +55,13 @@ export interface RunTrace {
 // The agent's own log, written before its reply (api/turn_log.py). Any field
 // can be missing if the agent left it out; a field with nothing to record is "אין".
 export interface TurnLog {
-  // Which log the agent wrote: v10 (internal movement) or v8 (conversation states).
-  // Logs saved before v10 have no version and are v8.
+  // v10: the internal-movement fields, filled by a separate call after the
+  // reply (source "separate_call"). v8: written by the agent itself under the
+  // conversation-states module; logs saved before v10 have no version and are v8.
   version?: "v10" | "v8";
+  source?: "separate_call";
+  // How the separate call ran.
+  meta?: ObserverMeta & { effort?: string; prompt?: PromptVersion; cost_usd?: number | null; latency_s?: number };
   // v10 fields.
   requested?: string;
   bridge?: string;
@@ -92,7 +96,6 @@ export interface TurnLog {
 
 export interface TurnMeta {
   prompt_version: PromptVersion;
-  log_module_version: PromptVersion;
   chunk_ids: string[];
   turn_number: number;
   recorded_at: string;
@@ -192,6 +195,8 @@ export interface Message {
   // What Amir sees in the story; text null means he skipped. Until it is set
   // the observer's results stay hidden.
   humanNote?: { text: string | null };
+  // While the separate turn-log call runs, or if it failed.
+  turnLogState?: "pending" | "error";
 }
 
 // A research note: something Amir noticed during a simulation. Saved apart

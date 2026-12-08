@@ -15,6 +15,7 @@ from .conversation_store import save_turn
 from .engine import generate_reply
 from .memory import format_memory_for_prompt, load_latest_memory, save_memory, summarize_conversation
 from .prompts import PROMPTS, get_prompt_record, list_versions, save_version
+from .turn_record import record_turn
 from .research_notes import delete_note, list_notes, save_note
 from .observer import (
     NO_CLIENT_REPLY,
@@ -212,6 +213,36 @@ def chat(request: ChatRequest):
         # Lets the chat attach the turn analysis to this saved reply.
         "message_id": message_id,
     }
+
+
+# The turn log (api/turn_record.py): v10's internal-movement fields, filled
+# by a separate call once the reply is on screen. The chat calls it after
+# every reply; it is saved on the reply's trace as turn_log.
+
+
+class TurnLogRequest(BaseModel):
+    # The conversation up to and including the client message the reply answers.
+    messages: list[ChatMessage]
+    reply: str
+    tool_calls: list[dict] | None = None
+    message_id: str | None = None
+
+
+@app.post("/api/turn-log")
+def turn_log(request: TurnLogRequest):
+    messages = [{"role": m.role, "content": m.content} for m in request.messages]
+    try:
+        log = record_turn(
+            anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY")),
+            messages,
+            request.reply,
+            request.tool_calls,
+        )
+    except Exception as exc:
+        logger.exception("turn log failed for message %s", request.message_id)
+        return {"error": f"Turn log failed: {exc}"}
+    save_to_trace(request.message_id, {"turn_log": log})
+    return log
 
 
 # The research observer (api/observer.py). The chat calls these one after

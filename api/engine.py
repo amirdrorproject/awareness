@@ -8,7 +8,7 @@ from functools import lru_cache
 import anthropic
 
 from .knowledge import TOOLS_BY_MODE, run_tool
-from .prompts import ENGINE_PROMPT, LOG_MODULE, get_prompt, get_prompt_record
+from .prompts import ENGINE_PROMPT, get_prompt, get_prompt_record
 from .turn_log import check_reply, extract_log
 
 logger = logging.getLogger("api.engine")
@@ -105,23 +105,19 @@ def generate_reply(
 
     `system_suffix` is appended to the engine prompt - the client's memory in
     the chat, and prompt variants in the test scripts. A <log> block in the reply, if the agent writes one, is
-    cut out and returned in the trace, with simple checks on the reply. The
-    log module, which asks for it (the v10 internal-movement fields), is
-    loaded on every turn right after the engine prompt. What the code records
-    itself - prompt and module versions, chunk ids, turn number, time - goes
-    in the trace's turn_meta, so it is there even when the agent writes no log.
-    (The v8 conversation-states module was removed for v10, and the success-
+    cut out and returned in the trace. The v10 log is not written by the
+    agent: a separate call fills it after the reply (api/turn_record.py).
+    What the code records itself - prompt version, chunk ids, turn number,
+    time - goes in the trace's turn_meta. (The v8 conversation-states module was removed for v10, and the success-
     analysis module is no longer loaded every turn: in v10 it is tool 1 in the
     library, retrieved only when needed.)"""
     started = time.monotonic()
     tools = TOOLS_BY_MODE[knowledge_mode]
     prompt_record = get_prompt_record(ENGINE_PROMPT)
-    log_module = get_prompt_record(LOG_MODULE)
     system = "\n\n".join(
         part
         for part in (
             prompt_record["content"],
-            log_module["content"],
             system_suffix,
         )
         if part
@@ -207,7 +203,6 @@ def generate_reply(
         "turn_log": turn_log,
         "turn_meta": {
             "prompt_version": _version(prompt_record),
-            "log_module_version": _version(log_module),
             # Library chunks the agent retrieved this turn (none until the
             # library tool is added).
             "chunk_ids": [
@@ -217,7 +212,7 @@ def generate_reply(
             "turn_number": sum(1 for m in messages[:history_messages] if m["role"] == "user"),
             "recorded_at": datetime.now(timezone.utc).isoformat(),
         },
-        "checks": check_reply(content, turn_log, log_expected=True),
+        "checks": check_reply(content, turn_log, log_expected=False),
         "system_suffix": system_suffix,
         "knowledge_mode": knowledge_mode,
         "history_messages": history_messages,

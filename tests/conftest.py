@@ -35,9 +35,30 @@ class FakeMessages:
         )
 
 
+class FakeParse:
+    """Stands in for client.messages (structured calls: observer, turn log):
+    records every request and returns `output` as the parsed result."""
+
+    def __init__(self, output=None):
+        self.output = output
+        self.requests: list[dict] = []
+
+    def parse(self, **kwargs):
+        self.requests.append(kwargs)
+        return SimpleNamespace(
+            parsed_output=self.output,
+            stop_reason="end_turn",
+            model=kwargs["model"],
+            usage=SimpleNamespace(
+                input_tokens=10, output_tokens=5, cache_read_input_tokens=0, cache_creation_input_tokens=0
+            ),
+        )
+
+
 class FakeAnthropic:
-    def __init__(self, reply_text: str):
+    def __init__(self, reply_text: str = "", parsed_output=None):
         self.beta = SimpleNamespace(messages=FakeMessages(reply_text))
+        self.messages = FakeParse(parsed_output)
 
 
 def pytest_collection_modifyitems(config, items):

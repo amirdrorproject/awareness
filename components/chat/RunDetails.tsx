@@ -91,11 +91,28 @@ const V10_LOG_FIELDS: [keyof TurnLog, string][] = [
   ["exception", "חריג"],
 ];
 
-function TurnLogBlock({ log, checks }: { log?: TurnLog | null; checks?: ReplyChecks }) {
+function TurnLogBlock({
+  log,
+  checks,
+  state,
+}: {
+  log?: TurnLog | null;
+  checks?: ReplyChecks;
+  state?: "pending" | "error";
+}) {
+  const v10 = log?.version === "v10" || state !== undefined || log === null;
   return (
     <div className="flex flex-col gap-2 rounded-lg bg-white/70 p-2.5">
-      <p className="text-gray-500">לוג הסוכן: מה הסוכן עצמו כתב לפני התגובה.</p>
-      {log?.version === "v10" ? (
+      <p className="text-gray-500">
+        {v10
+          ? "לוג התור: התנועה הפנימית כפי שהיא נראית בשיחה. ממולא בקריאה נפרדת אחרי התגובה; הסוכן לא רואה אותו."
+          : "לוג הסוכן: מה הסוכן עצמו כתב לפני התגובה."}
+      </p>
+      {state === "pending" ? (
+        <p className="text-gray-500">הלוג בהכנה…</p>
+      ) : state === "error" ? (
+        <p className="text-red-600">מילוי הלוג נכשל.</p>
+      ) : log?.version === "v10" ? (
         V10_LOG_FIELDS.map(([key, label]) => <AnalysisField key={key} label={label} text={(log[key] as string | undefined) ?? "—"} />)
       ) : log ? (
         <>
@@ -323,6 +340,7 @@ export default function RunDetails({
   trace,
   toolCalls,
   observer,
+  turnLogState,
   humanNote,
   onSaveNote,
   nextClientMessage,
@@ -330,6 +348,7 @@ export default function RunDetails({
   trace: RunTrace;
   toolCalls?: ToolCall[];
   observer?: ObserverRun;
+  turnLogState?: "pending" | "error";
   humanNote?: { text: string | null };
   onSaveNote: (text: string | null) => void;
   nextClientMessage?: string;
@@ -361,8 +380,10 @@ export default function RunDetails({
           </Row>
         ) : (
           <>
-            {/* v8 traces have a log only when the states module was on; from v10 the log module is always on. */}
-            {(trace.states_module || trace.turn_meta) && <TurnLogBlock log={trace.turn_log} checks={trace.checks} />}
+            {/* v8 traces have a log only when the states module was on; from v10 every turn gets one. */}
+            {(trace.states_module || trace.turn_meta) && (
+              <TurnLogBlock log={trace.turn_log} checks={trace.checks} state={turnLogState} />
+            )}
 
             {observer && (
               <ObserverBlock
@@ -402,7 +423,6 @@ export default function RunDetails({
               <div>פרומפט המנוע: {formatVersion(trace.prompt)}</div>
               {trace.turn_meta && (
                 <>
-                  <div>מודול הלוג: {formatVersion(trace.turn_meta.log_module_version)}</div>
                   <div>
                     תור {trace.turn_meta.turn_number} · {formatDate(trace.turn_meta.recorded_at)} · chunks:{" "}
                     {trace.turn_meta.chunk_ids.length ? trace.turn_meta.chunk_ids.join(", ") : "לא נשלפו"}

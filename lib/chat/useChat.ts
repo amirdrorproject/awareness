@@ -12,6 +12,7 @@ import type {
   ResearchNote,
   RunTrace,
   ToolCall,
+  TurnLog,
   TurnOutcome,
 } from "./types";
 
@@ -114,12 +115,36 @@ export function useChat() {
     [updateObserver]
   );
 
+  // The turn log (api/turn_record.py): a separate call fills v10's
+  // internal-movement fields once the reply is on screen, after every reply.
+  // Resolves to the log (null if it failed), which the observer compares with.
+  const runTurnLog = useCallback(
+    async (reply: Message, history: Message[]): Promise<TurnLog | null> => {
+      updateMessage(reply.id, { turnLogState: "pending" });
+      try {
+        const log = (await postJson("/api/turn-log", {
+          messages: history.map(({ role, content }) => ({ role, content })),
+          reply: reply.content,
+          tool_calls: reply.toolCalls ?? null,
+          message_id: reply.dbId ?? null,
+        })) as TurnLog;
+        const trace = messagesRef.current.find((m) => m.id === reply.id)?.trace ?? reply.trace;
+        updateMessage(reply.id, { turnLogState: undefined, trace: trace && { ...trace, turn_log: log } });
+        return log;
+      } catch {
+        updateMessage(reply.id, { turnLogState: "error" });
+        return null;
+      }
+    },
+    [updateMessage]
+  );
+
   // The research observer, once a reply is on screen: three calls in turn,
   // each given the earlier results (api/observer.py). Runs in the background,
   // so the reply never waits on it. `history` ends with the client's message
-  // and carries no logs.
+  // and carries no logs. Call 3 waits for the turn log.
   const runObserver = useCallback(
-    async (reply: Message, history: Message[]) => {
+    async (reply: Message, history: Message[], turnLog: Promise<TurnLog | null>) => {
       const previous = history.length >= 2 && history[history.length - 2].role === "assistant" ? history[history.length - 2] : null;
       const messages = history.map(({ role, content }) => ({ role, content }));
       const messageId = reply.dbId ?? null;
@@ -146,7 +171,7 @@ export function useChat() {
         const comparison = (await postJson("/api/observer/comparison", {
           story,
           choice,
-          turn_log: reply.trace?.turn_log ?? null,
+          turn_log: await turnLog,
           message_id: messageId,
         })) as ObserverComparison;
         updateObserver(reply.id, { comparison, stage: "done" });
@@ -300,12 +325,9 @@ export function useChat() {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                // A reply's log goes back with it, so the agent sees its own
-                // earlier logs (and the hypotheses it held back).
-                messages: next.map(({ role, content, trace }) => ({
-                  role,
-                  content: trace?.turn_log ? `<log>\n${trace.turn_log.raw}\n</log>\n\n${content}` : content,
-                })),
+                // Only what was said: from v10 the turn log is filled by a
+                // separate call and never goes back to the agent.
+                messages: next.map(({ role, content }) => ({ role, content })),
                 conversation_id: threadIdRef.current,
                 client_name: clientName.trim() || null,
               }),
@@ -342,12 +364,15 @@ export function useChat() {
           }));
           appendMessages(replies);
           const last = replies[replies.length - 1];
-          if (researchObserver && last.trace && !last.trace.error) runObserver(last, next);
+          if (last.trace && !last.trace.error) {
+            const turnLog = runTurnLog(last, next);
+            if (researchObserver) runObserver(last, next, turnLog);
+          }
         }
         setIsAssistantTyping(false);
       })();
     },
-    [useLangGraph, researchObserver, clientName, appendMessages, runObserver]
+    [useLangGraph, researchObserver, clientName, appendMessages, runTurnLog, runObserver]
   );
 
   // Ends the conversation: Claude summarises what was established and it is

@@ -1,22 +1,20 @@
 """The agent's own log of a turn, and simple checks on the reply it wrote.
 
-From v10 the log documents the internal movement ("התנועה הפנימית"): the
-log module (prompts/module_log.md) has the agent open each reply with a
-<log> block of the fields below. The log is cut out of the reply before the
-client sees it and kept in the run trace. What the code records itself
-(prompt version, chunk ids, turn number, time) is kept next to it, in the
-trace's turn_meta (api/engine.py).
+From v10 the log documents the internal movement ("התנועה הפנימית") in the
+fields below. The agent no longer writes it: a separate call fills them
+after the reply (api/turn_record.py). A <log> block the agent still writes
+is cut out of the reply before the client sees it.
 
-Logs written under v8's conversation-states module have other fields; they
-are still parsed, so traces collected before v10 keep reading. The checks
-are plain code - no model call.
+Logs the agent wrote under v8's conversation-states module have other
+fields; they are still parsed, so traces collected before v10 keep reading.
+The checks are plain code - no model call.
 """
 
 import re
 
 LOG_PATTERN = re.compile(r"<log>(.*?)</log>\s*", re.DOTALL)
 
-# v10 line label -> key in the trace, in the order the module asks for them.
+# v10 label -> key in the trace, in the order of the turn-log prompt.
 FIELDS_V10 = {
     "מה הלקוח ביקש": "requested",
     "גשר": "bridge",
@@ -72,7 +70,7 @@ STATE_LETTERS = "אבגדה"
 NONE_VALUES = {"אין", "אין.", "—", "-"}
 
 
-def _is_set(value: str | None) -> bool:
+def is_set(value: str | None) -> bool:
     return bool(value) and value.strip() not in NONE_VALUES
 
 
@@ -95,7 +93,7 @@ def extract_log(text: str) -> tuple[dict | None, str]:
         "version": "v10" if is_v10 else "v8",
         # The v10 role the reply_role line starts with, if any (None = another role).
         "role_type": next((r for r in REPLY_ROLES if fields.get("reply_role", "").startswith(r)), None),
-        "has_exception": _is_set(fields.get("exception")),
+        "has_exception": is_set(fields.get("exception")),
         # v8 only; empty for v10 logs.
         "states": sorted(set(re.findall(f"([{STATE_LETTERS}])[׳']", fields.get("state", "")))),
         "move_type": next((m for m in MOVES if fields.get("move", "").startswith(m)), None),

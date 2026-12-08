@@ -190,3 +190,113 @@ def test_live_beta_prompt_is_v10_and_old_links_keep_v8():
         .data
     )
     assert old and old[0]["note"] == "v8"
+
+
+# --- Step 5: the turn log, filled by a separate call --------------------------
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+import api.index  # noqa: E402
+from api.turn_log import FIELDS_V10  # noqa: E402
+from api.turn_record import TurnRecord  # noqa: E402
+from tests.conftest import FakeAnthropic  # noqa: E402
+
+TURN_LOG_FILE = ROOT / "prompts" / "turn_log.md"
+
+
+def _record(**overrides) -> TurnRecord:
+    values = {key: "אין" for key in FIELDS_V10.values()}
+    values.update(
+        requested="מה אני אומר לו בשיחה",
+        reply_role="השלמת תמונה: מה העובד עושה בפועל",
+        open_threads="שיחת המשוב בשבוע הבא",
+    )
+    values.update(overrides)
+    return TurnRecord(**values)
+
+
+def test_turn_log_prompt_is_editable_and_has_every_field():
+    assert PROMPTS["turn_log"][0] == "turn_log.md"
+    text = TURN_LOG_FILE.read_text(encoding="utf-8")
+    for label in FIELDS_V10:
+        assert f"- {label}:" in text
+
+
+def test_record_schema_matches_the_fields():
+    assert list(TurnRecord.model_fields) == list(FIELDS_V10.values())
+
+
+def test_the_agent_never_sees_the_log_fields(chat):
+    # Asking the agent to write out its considerations got turns blocked as
+    # reasoning extraction, and the fields act on it as instructions.
+    _, requests = chat()
+    system = requests[0]["system"]
+    # Phrases only the turn-log prompt has (v10 itself names some fields).
+    for label in ("סימן ערך מהלקוח", "לוג התור", "תעד את התור", "<log>"):
+        assert label not in system
+
+
+def test_frontend_sends_only_what_was_said():
+    source = (ROOT / "lib" / "chat" / "useChat.ts").read_text(encoding="utf-8")
+    assert "<log>" not in source
+    assert "/api/turn-log" in source
+
+
+def test_code_records_turn_meta(chat):
+    data, _ = chat(
+        messages=[
+            {"role": "user", "content": "היי"},
+            {"role": "assistant", "content": "מה התפקיד שלך?"},
+            {"role": "user", "content": "ראש צוות מכירות"},
+        ]
+    )
+    meta = data["trace"]["turn_meta"]
+    assert meta["turn_number"] == 2
+    assert meta["chunk_ids"] == []
+    assert meta["recorded_at"]
+    assert meta["prompt_version"]["source"] == "file"
+
+
+@pytest.fixture
+def turn_log(offline, monkeypatch):
+    """Posts to /api/turn-log with a fake client. Returns (json, the fake, saved patches)."""
+    saved = []
+    monkeypatch.setattr(api.index, "save_to_trace", lambda message_id, patch: saved.append((message_id, patch)))
+
+    def post(record: TurnRecord, **body):
+        fake = FakeAnthropic(parsed_output=record)
+        monkeypatch.setattr(api.index.anthropic, "Anthropic", lambda **kwargs: fake)
+        body.setdefault("messages", [{"role": "user", "content": "יש לי שיחת משוב בשבוע הבא"}])
+        body.setdefault("reply", "מה הוא עושה בפועל?")
+        response = TestClient(api.index.app).post("/api/turn-log", json=body)
+        assert response.status_code == 200, response.text
+        return response.json(), fake, saved
+
+    return post
+
+
+def test_turn_log_call_fills_and_saves_the_log(turn_log):
+    data, fake, saved = turn_log(_record(), message_id="msg-1")
+    assert data["version"] == "v10"
+    assert data["source"] == "separate_call"
+    assert data["role_type"] == "השלמת תמונה"
+    assert data["has_exception"] is False
+    assert data["raw"].splitlines()[0] == "מה הלקוח ביקש: מה אני אומר לו בשיחה"
+    assert data["meta"]["prompt"]["source"] == "file"
+    assert saved == [("msg-1", {"turn_log": data})]
+
+    request = fake.messages.requests[0]
+    assert request["system"] == TURN_LOG_FILE.read_text(encoding="utf-8")
+    content = request["messages"][0]["content"]
+    assert "יש לי שיחת משוב בשבוע הבא" in content and "מה הוא עושה בפועל?" in content
+
+
+def test_turn_log_marks_an_exception(turn_log):
+    data, _, _ = turn_log(_record(exception="מצוקה רגשית שחורגת מעולם העבודה"))
+    assert data["has_exception"] is True
+
+
+def test_turn_log_failure_is_reported_not_raised(turn_log):
+    data, _, saved = turn_log(None)  # the model returned no parsed output
+    assert "error" in data
+    assert saved == []
